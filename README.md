@@ -27,11 +27,14 @@ You also need a **Google Earth Engine account** and a Cloud project with the Ear
 
 ## Usage
 
-1. Open s1_flood_city_clip.py and edit the CONFIG block (between CONFIG-BEGIN and CONFIG-END).
-2. Set ee_project to your own Google Cloud project ID.
-3. Run:
+1. Open `s1_flood_city_clip.py` and edit the `CONFIG` block (between `CONFIG-BEGIN` and `CONFIG-END`).
+2. Set `ee_project` to your own Google Cloud project ID.
 
-    python s1_flood_city_clip.py
+Then run:
+
+```bash
+python s1_flood_city_clip.py
+```
 
 ### Main parameters
 
@@ -50,7 +53,7 @@ You also need a **Google Earth Engine account** and a Cloud project with the Ear
 | target_city | Casablanca | Name used to filter boundary features (None = whole bounding box) |
 | delete_previous_outputs | True | See the warning below |
 
-> **Warning:** with delete_previous_outputs = True, the script deletes the output folder, any <study_name>_* folder, and any <study_name>*.gpkg file located next to the script before each run.
+> **Warning:** with `delete_previous_outputs = True`, the script deletes the output folder, any `<study_name>_*` folder, and any `<study_name>*.gpkg` file located next to the script before each run.
 
 ## Outputs
 
