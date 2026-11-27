@@ -1,5 +1,7 @@
 rasterio
-geopandas
-shapely
 numpy
+pandas
 matplotlib
+requests
+scikit-learn
+earthengine-api
