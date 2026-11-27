@@ -52,7 +52,7 @@ CONFIG = {
     "admin_level": "ADM2",
     "target_city": "Casablanca",  # ex. "Casablanca", "Tangier" ou None pour toute la bbox
 
-    "ee_project": "macro-climber-492714-i9",
+    "ee_project": "None",
     "resolution_m": 20,
     "orbit_pass": "DESCENDING",
     "water_db_thresh": -14.0,
