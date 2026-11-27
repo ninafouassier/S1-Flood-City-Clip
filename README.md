@@ -61,7 +61,7 @@ python s1_flood_city_clip.py
     ├── Casablanca_S1_Flood_db.gpkg                      # layers + run log
     ├── Casablanca_S1_Flood_summary.csv                  # run-level summary
     ├── Casablanca_S1_Flood_admin_joined.csv             # flooded area per administrative unit
-    ├── 01_Casablanca_S1_Flood_S1_Flood.png              # four-panel figure
+    ├── docs/casablanca_s1_flood.png              # four-panel figure
     └── 01_Casablanca_S1_Flood_S1_Flood.pdf
 
 The GeoPackage contains:
