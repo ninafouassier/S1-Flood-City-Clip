@@ -94,3 +94,5 @@ This is an exploratory workflow, not a validated flood product. Please read thes
 - Administrative boundaries: [geoBoundaries](https://www.geoboundaries.org/) (gbOpen), or a user-provided file
 
 *Contains modified Copernicus Sentinel data.*
+
+![Four-panel output: pre-flood composite, post-flood composite, water mask, change detection](docs/casablanca_s1_flood.png)
