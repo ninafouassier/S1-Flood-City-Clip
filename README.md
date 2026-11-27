@@ -1,14 +1,93 @@
-# Sentinel-1 SAR Urban Flood Clipping
+# Sentinel-1 SAR Urban Flood Mapping & City Clipping
 
-Automated Python geospatial workflow for processing Sentinel-1 Synthetic Aperture Radar (SAR) flood extent products and clipping them to urban administrative boundaries.
+A Python / PyQGIS workflow that maps newly inundated areas from **Sentinel-1 GRD (VV)** with a before/after change-detection approach, then clips the result to a city's administrative boundary and computes flood statistics per administrative unit.
 
-## Overview
-- SAR Flood Mask Processing: reads and validates georeferenced Sentinel-1 flood rasters and vectors.
-- Urban Spatial Clipping: aligns coordinate reference systems (CRS) and clips flood extents to city-level boundaries.
-- Reproducible Outputs: exports clean, analysis-ready spatial layers for urban flood exposure assessment.
+The default case study is **Casablanca (Morocco), winter 2020–2021**. The area, dates, thresholds and boundary source are all set in a single CONFIG block at the top of the script.
+
+## What it does
+
+1. **Retrieves Sentinel-1 data** from Google Earth Engine (COPERNICUS/S1_GRD, IW mode, VV polarisation, optional orbit-pass filter) and builds a **median composite** for a *before* and an *after* period.
+2. **Aligns both composites** on a common metric grid (default EPSG:32629, 20 m).
+3. **Classifies open water** in each composite from VV backscatter (dB). Optionally, a Random Forest is used for the post-event mask (see [Limitations](#limitations)).
+4. **Detects new flooding**: pixels classified as water *after* and not water *before*.
+5. **Loads the city boundary** from a local file, or downloads it from the [geoBoundaries](https://www.geoboundaries.org/) API (ADM level configurable), filters on the target city name, and falls back to the bounding box if the boundary is unavailable.
+6. **Clips the flood extent** to the boundary (raster mask + vector clip) and computes flooded area for the city and for each administrative unit.
+7. **Exports** a GeoPackage, CSV tables and a four-panel figure.
+
+## Requirements
+
+The script runs through **standalone PyQGIS**, so it must be executed inside a conda environment that contains QGIS. pip install -r requirements.txt alone is not enough because QGIS is not available on PyPI.
+
+    conda create -n s1flood -c conda-forge python=3.11 qgis rasterio numpy pandas matplotlib requests scikit-learn earthengine-api
+    conda activate s1flood
+
+You also need a **Google Earth Engine account** and a Cloud project with the Earth Engine API enabled:
+
+    earthengine authenticate
 
 ## Usage
-Install dependencies and run the script inside your geospatial Python environment:
 
-    pip install -r requirements.txt
+1. Open s1_flood_city_clip.py and edit the CONFIG block (between CONFIG-BEGIN and CONFIG-END).
+2. Set ee_project to your own Google Cloud project ID.
+3. Run:
+
     python s1_flood_city_clip.py
+
+### Main parameters
+
+| Key | Default | Meaning |
+|---|---|---|
+| bbox_wgs84 | Casablanca area | Study extent [lon_min, lat_min, lon_max, lat_max] |
+| metric_epsg | EPSG:32629 | Metric CRS used for the grid and area computation |
+| before_period / after_period | 2020-12-15 -> 2021-01-03 / 2021-01-04 -> 2021-01-20 | Date windows of the two composites |
+| resolution_m | 20 | Output pixel size in metres |
+| orbit_pass | DESCENDING | Orbit filter (ignored if no scene matches) |
+| water_db_thresh | -14.0 | VV threshold (dB) below which a pixel is water |
+| land_db_thresh | -10.0 | VV threshold (dB) above which a pixel is land (used to build RF training samples) |
+| use_random_forest | True | Use a Random Forest for the post-event mask |
+| admin_layer_path | None | Local boundary file (.gpkg, .geojson, .shp); if None, geoBoundaries is used |
+| country_iso3, admin_level | MAR, ADM2 | geoBoundaries query |
+| target_city | Casablanca | Name used to filter boundary features (None = whole bounding box) |
+| delete_previous_outputs | True | See the warning below |
+
+> **Warning:** with delete_previous_outputs = True, the script deletes the output folder, any <study_name>_* folder, and any <study_name>*.gpkg file located next to the script before each run.
+
+## Outputs
+
+    Casablanca_S1_Flood_output/
+    ├── Casablanca_S1_Flood_db.gpkg                      # layers + run log
+    ├── Casablanca_S1_Flood_summary.csv                  # run-level summary
+    ├── Casablanca_S1_Flood_admin_joined.csv             # flooded area per administrative unit
+    ├── 01_Casablanca_S1_Flood_S1_Flood.png              # four-panel figure
+    └── 01_Casablanca_S1_Flood_S1_Flood.pdf
+
+The GeoPackage contains:
+
+- layers flood_extent_dissolved (dissolved flood polygons) and admin_flood_units (boundary units with flood_area_ha, flood_area_km2, flood_pct);
+- tables runs_log (parameters and totals of each run) and admin_run_metrics (per-unit metrics, keyed by run_id).
+
+## Limitations
+
+This is an exploratory workflow, not a validated flood product. Please read these points before using the numbers:
+
+- **No independent validation.** The result has not been compared to a reference (e.g. Copernicus EMS, a Sentinel-2 water mask on a cloud-free date, or field/photo points). Reported areas are estimates.
+- **Fixed thresholds.** Water is detected with a fixed VV threshold (default −14 dB). The optimal value depends on the scene, incidence angle and surface conditions.
+- **The Random Forest is not an independent classifier.** Its training labels are generated by the same dB thresholds (water < water_db_thresh, land > land_db_thresh) from a single feature (VV), so its reported accuracy measures agreement with those rules, not detection quality. Pixels between the two thresholds are never seen in training. Note also that the *before* mask always uses the threshold rule, while the *after* mask uses the Random Forest when enabled.
+- **Urban environment.** VV backscatter under-detects flooding between buildings (double-bounce effects), and radar shadow or smooth surfaces (asphalt, roofs) can be mistaken for water. No building, slope, HAND or permanent-water mask is applied.
+- **Speckle** is only reduced by the median composite; no dedicated speckle filter is applied.
+- **Temporal sampling.** The before/after windows are composites of several acquisitions and do not resolve the exact flood peak.
+- **Rainfall events.** Wet surfaces and wind-roughened water can alter backscatter independently of flooding.
+
+## Possible improvements
+
+- Validate against an independent reference and report precision / recall / IoU.
+- Replace the single-feature Random Forest with a thresholding method adapted to each scene (e.g. Otsu) or with a classifier trained on independent labels.
+- Add a terrain/urban exclusion mask and a speckle filter.
+- Add VH polarisation and compare ascending and descending orbits.
+
+## Data sources
+
+- Copernicus Sentinel-1 GRD, accessed through Google Earth Engine (COPERNICUS/S1_GRD)
+- Administrative boundaries: [geoBoundaries](https://www.geoboundaries.org/) (gbOpen), or a user-provided file
+
+*Contains modified Copernicus Sentinel data.*
