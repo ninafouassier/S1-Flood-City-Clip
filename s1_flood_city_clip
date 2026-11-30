@@ -46,13 +46,13 @@ CONFIG = {
     "before_period": ("2020-12-15", "2021-01-03"),
     "after_period":  ("2021-01-04", "2021-01-20"),
 
-    # Fichier local (.gpkg, .geojson, .shp) optionnel ; sinon geoBoundaries via API
+    # Optional local vector file (.gpkg, .geojson, .shp); otherwise geoBoundaries via API
     "admin_layer_path": None,
     "country_iso3": "MAR",
     "admin_level": "ADM2",
-    "target_city": "Casablanca",  # ex. "Casablanca", "Tangier" ou None pour toute la bbox
+    "target_city": "Casablanca",  # e.g. "Casablanca", "Tangier", or None for the entire bbox
 
-    "ee_project": None,
+    "ee_project": "macro-climber-492714-i9",
     "resolution_m": 20,
     "orbit_pass": "DESCENDING",
     "water_db_thresh": -14.0,
@@ -80,7 +80,7 @@ def normalize_text(val: str) -> str:
 
 
 def prepare_central_output_dir(script_dir: Path, study_name: str, out_dir: Path, wipe_previous: bool) -> None:
-    """Supprime les anciens dossiers/BDD et crée un dossier de sortie unique et propre."""
+    """Remove previous output folders/databases and create a clean central output directory."""
     if wipe_previous:
         if out_dir.exists():
             shutil.rmtree(out_dir, ignore_errors=True)
@@ -244,12 +244,12 @@ def load_or_fetch_admin_layer(
     dst_crs: str,
     tmp_dir: Path,
 ) -> QgsVectorLayer:
-    """Charge la couche administrative, filtre dynamiquement sur target_city si renseigné, reprojette et clippe."""
+    """Load the administrative layer, dynamically filter by target_city if provided, reproject, and clip."""
     src_layer: QgsVectorLayer | None = None
     if admin_layer_path:
         p = Path(admin_layer_path)
         if not p.exists():
-            raise FileNotFoundError(f"Couche administrative introuvable : {p}")
+            raise FileNotFoundError(f"Administrative layer not found: {p}")
         src_layer = QgsVectorLayer(str(p), "admin_src", "ogr")
     else:
         try:
@@ -260,7 +260,7 @@ def load_or_fetch_admin_layer(
                 gj_path.write_bytes(requests.get(gj_url, timeout=60).content)
                 src_layer = QgsVectorLayer(str(gj_path), "admin_gb", "ogr")
         except Exception as exc:
-            log(f"   geoBoundaries indisponible ({exc}) : repli sur emprise bbox.")
+            log(f"   geoBoundaries unavailable ({exc}): falling back to bbox extent.")
 
     if src_layer is None or not src_layer.isValid() or src_layer.featureCount() == 0:
         lon_min, lat_min, lon_max, lat_max = bbox_wgs84
@@ -272,7 +272,7 @@ def load_or_fetch_admin_layer(
         src_layer.dataProvider().addFeature(feat)
         src_layer.updateExtents()
 
-    # Filtrage dynamique sur la ville cible si précisée
+    # Dynamic filtering on target city if specified
     if target_city and src_layer.featureCount() > 0:
         target_norm = normalize_text(target_city)
         name_fields = [
@@ -302,10 +302,10 @@ def load_or_fetch_admin_layer(
                 out_m.append(nf)
             filtered.dataProvider().addFeatures(out_m)
             filtered.updateExtents()
-            log(f"   Filtre ville '{target_city}' : {len(out_m)} entité(s) retenue(s).")
+            log(f"   City filter '{target_city}': {len(out_m)} feature(s) selected.")
             src_layer = filtered
         else:
-            log(f"   Ville '{target_city}' non trouvée dans les attributs : conservation des entités de la bbox.")
+            log(f"   City '{target_city}' not found in attributes: keeping features within bbox.")
 
     src_crs_auth = src_layer.crs().authid() or "EPSG:4326"
     if src_crs_auth != dst_crs:
@@ -331,7 +331,7 @@ def mask_flood_to_admin(
     admin_layer: QgsVectorLayer,
     dst_transform,
 ) -> tuple[np.ndarray, QgsGeometry]:
-    """Fusionne les limites administratives en un périmètre unique et masque le raster d'inondation hors limites."""
+    """Dissolve administrative boundaries into a single perimeter and mask flood pixels outside."""
     dissolved_admin = processing.run(
         "native:dissolve", {"INPUT": admin_layer, "FIELD": [], "OUTPUT": "memory:"}
     )["OUTPUT"]
@@ -459,7 +459,7 @@ def save_to_geopackage_db(
             layer, str(gpkg_path), QgsProject.instance().transformContext(), opts
         )
         if err != QgsVectorFileWriter.NoError:
-            raise RuntimeError(f"Erreur export couche {lname} : {msg}")
+            raise RuntimeError(f"Error exporting layer {lname}: {msg}")
 
     with sqlite3.connect(gpkg_path) as conn:
         conn.execute("""
